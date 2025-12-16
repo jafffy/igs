@@ -1,3 +1,4 @@
+import json
 import uuid
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -23,14 +24,37 @@ BASE_DIR = Path(__file__).parent
 STATIC_DIR = BASE_DIR / "static"
 TEMPLATES_DIR = BASE_DIR / "templates"
 UPLOADS_DIR = STATIC_DIR / "uploads"
+DRAFTS_FILE = BASE_DIR / "drafts.json"
 
 STATIC_DIR.mkdir(exist_ok=True)
 UPLOADS_DIR.mkdir(exist_ok=True)
 
 job_queue = JobQueue(static_dir=STATIC_DIR)
 
-# In-memory draft storage
+# Draft storage with file persistence
 drafts: dict[str, Draft] = {}
+
+
+def load_drafts() -> dict[str, Draft]:
+    """Load drafts from the JSON file."""
+    if not DRAFTS_FILE.exists():
+        return {}
+    with open(DRAFTS_FILE, "r") as f:
+        data = json.load(f)
+    return {
+        draft_id: Draft(**draft_data)
+        for draft_id, draft_data in data.items()
+    }
+
+
+def save_drafts():
+    """Save drafts to the JSON file."""
+    data = {
+        draft_id: draft.model_dump(mode="json")
+        for draft_id, draft in drafts.items()
+    }
+    with open(DRAFTS_FILE, "w") as f:
+        json.dump(data, f, indent=2)
 
 # In-memory settings storage
 settings = Settings()
@@ -38,6 +62,8 @@ settings = Settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global drafts
+    drafts = load_drafts()
     job_queue.start_worker()
     yield
     await job_queue.stop_worker()
@@ -170,6 +196,7 @@ async def create_draft(request: DraftCreateRequest):
         updated_at=now
     )
     drafts[draft_id] = draft
+    save_drafts()
     return draft
 
 
@@ -200,6 +227,7 @@ async def update_draft(draft_id: str, request: DraftUpdateRequest):
         draft.prompt = request.prompt
     draft.updated_at = datetime.now()
     drafts[draft_id] = draft
+    save_drafts()
     return draft
 
 
@@ -209,6 +237,7 @@ async def delete_draft(draft_id: str):
     if draft_id not in drafts:
         raise HTTPException(status_code=404, detail="Draft not found")
     del drafts[draft_id]
+    save_drafts()
     return {"message": "Draft deleted"}
 
 
