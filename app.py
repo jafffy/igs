@@ -3,7 +3,7 @@ import uuid
 from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
@@ -269,9 +269,23 @@ async def update_settings(request: SettingsUpdateRequest):
 
 
 @app.post("/api/improve-prompt", response_model=ImprovePromptResponse)
-async def improve_prompt_endpoint(request: ImprovePromptRequest):
+async def improve_prompt_endpoint(
+    prompt: str = Form(...),
+    guide: Optional[str] = Form(None),
+    pdf: Optional[UploadFile] = File(None)
+):
     """Improve an image generation prompt using Claude AI."""
-    improved = await improve_prompt(request.prompt, request.guide)
+    pdf_path = None
+
+    if pdf and pdf.filename:
+        # Save PDF to temporary location
+        pdf_path = UPLOADS_DIR / f"{uuid.uuid4()}_{pdf.filename}"
+        with open(pdf_path, "wb") as f:
+            content = await pdf.read()
+            f.write(content)
+        pdf_path = str(pdf_path)
+
+    improved = await improve_prompt(prompt, guide, pdf_path)
     return ImprovePromptResponse(improved_prompt=improved)
 
 

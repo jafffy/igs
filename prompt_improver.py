@@ -2,13 +2,18 @@ from typing import Optional
 from claude_agent_sdk import query, ClaudeAgentOptions, AssistantMessage, TextBlock
 
 
-async def improve_prompt(prompt: str, guide: Optional[str] = None) -> str:
+async def improve_prompt(
+    prompt: str,
+    guide: Optional[str] = None,
+    pdf_path: Optional[str] = None
+) -> str:
     """
     Improve an image generation prompt to be more detailed and effective.
 
     Args:
         prompt: The original image generation prompt
         guide: Optional user guidance on how to improve the prompt
+        pdf_path: Optional path to a PDF file for additional context
 
     Returns:
         An improved, more detailed prompt
@@ -31,11 +36,20 @@ User's specific guidance for improvement:
 
 Follow the user's guidance while improving the prompt."""
 
+    if pdf_path:
+        system_prompt += """
+
+A PDF document has been attached for additional context. Use the information from this document to enhance and inform the image generation prompt."""
+
     options = ClaudeAgentOptions(system_prompt=system_prompt)
+
+    user_prompt = f"Improve this image generation prompt: {prompt}"
+    if pdf_path:
+        user_prompt += f"\n\nPlease read the attached PDF file at: {pdf_path}"
 
     improved_text = ""
     async for message in query(
-        prompt=f"Improve this image generation prompt: {prompt}",
+        prompt=user_prompt,
         options=options
     ):
         if isinstance(message, AssistantMessage):
