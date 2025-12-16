@@ -207,9 +207,145 @@
             color: #888;
             font-style: italic;
         }
+        .settings-btn {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            background: #6c757d;
+            color: #fff;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        .settings-btn:hover {
+            background: #5a6268;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal.visible {
+            display: flex;
+        }
+        .modal-content {
+            background: #fff;
+            padding: 2rem;
+            border-radius: 8px;
+            max-width: 400px;
+            width: 90%;
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        .modal-header h2 {
+            margin: 0;
+            color: #333;
+        }
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: #666;
+        }
+        .setting-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 0;
+            border-bottom: 1px solid #eee;
+        }
+        .setting-item:last-child {
+            border-bottom: none;
+        }
+        .setting-label {
+            display: flex;
+            flex-direction: column;
+        }
+        .setting-name {
+            font-weight: 500;
+            color: #333;
+        }
+        .setting-desc {
+            font-size: 0.85rem;
+            color: #666;
+            margin-top: 0.25rem;
+        }
+        .toggle {
+            position: relative;
+            width: 50px;
+            height: 26px;
+        }
+        .toggle input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #ccc;
+            border-radius: 26px;
+            transition: 0.3s;
+        }
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background: #fff;
+            border-radius: 50%;
+            transition: 0.3s;
+        }
+        .toggle input:checked + .toggle-slider {
+            background: #007bff;
+        }
+        .toggle input:checked + .toggle-slider:before {
+            transform: translateX(24px);
+        }
     </style>
 </head>
 <body>
+    <button class="settings-btn" onclick="openSettings()">Settings</button>
+
+    <div id="settings-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Settings</h2>
+                <button class="modal-close" onclick="closeSettings()">&times;</button>
+            </div>
+            <div class="setting-item">
+                <div class="setting-label">
+                    <span class="setting-name">Auto-generate Draft Titles</span>
+                    <span class="setting-desc">Use Claude AI to automatically generate titles for saved drafts</span>
+                </div>
+                <label class="toggle">
+                    <input type="checkbox" id="auto-title-toggle" onchange="toggleAutoTitle()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+    </div>
+
     <div class="container">
         <h1>Image Generation Service</h1>
 
@@ -268,8 +404,51 @@
 
 
     <script>
-        // Load drafts on page load
-        document.addEventListener('DOMContentLoaded', loadDrafts);
+        // Load drafts and settings on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadDrafts();
+            loadSettings();
+        });
+
+        // Settings functions
+        function openSettings() {
+            document.getElementById('settings-modal').classList.add('visible');
+        }
+
+        function closeSettings() {
+            document.getElementById('settings-modal').classList.remove('visible');
+        }
+
+        async function loadSettings() {
+            try {
+                const response = await fetch('/api/settings');
+                const settings = await response.json();
+                document.getElementById('auto-title-toggle').checked = settings.auto_title_enabled;
+            } catch (error) {
+                console.error('Error loading settings:', error);
+            }
+        }
+
+        async function toggleAutoTitle() {
+            const enabled = document.getElementById('auto-title-toggle').checked;
+            try {
+                await fetch('/api/settings', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ auto_title_enabled: enabled })
+                });
+            } catch (error) {
+                console.error('Error updating settings:', error);
+                document.getElementById('auto-title-toggle').checked = !enabled;
+            }
+        }
+
+        // Close modal when clicking outside
+        document.getElementById('settings-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'settings-modal') {
+                closeSettings();
+            }
+        });
 
         function switchTab(tabId) {
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));

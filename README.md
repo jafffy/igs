@@ -8,12 +8,14 @@ A FastAPI-based web service for image generation using Google Gemini.
 - Image-to-Image generation
 - Async job queue for background processing
 - Draft management for saving prompts
-- Web UI
+- Auto-generate draft titles using Claude AI (optional)
+- Web UI with settings pane
 
 ## Requirements
 
 - Python 3.10+
 - Google Gemini API key
+- Anthropic API key (optional, for auto-title feature)
 
 ## Installation
 
@@ -27,6 +29,12 @@ Set your Google Gemini API key:
 
 ```bash
 export GOOGLE_API_KEY=your_api_key
+```
+
+For auto-title feature (optional):
+
+```bash
+export ANTHROPIC_API_KEY=your_api_key
 ```
 
 ## Usage
@@ -51,3 +59,5 @@ Then open http://localhost:8000 in your browser.
 | GET | `/api/drafts/{draft_id}` | Get draft |
 | PUT | `/api/drafts/{draft_id}` | Update draft |
 | DELETE | `/api/drafts/{draft_id}` | Delete draft |
+| GET | `/api/settings` | Get settings |
+| PUT | `/api/settings` | Update settings |

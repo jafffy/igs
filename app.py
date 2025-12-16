@@ -12,8 +12,10 @@ from starlette.requests import Request
 
 from models import (
     TextToImageRequest, JobResponse, JobStatus, JobType,
-    Draft, DraftCreateRequest, DraftUpdateRequest
+    Draft, DraftCreateRequest, DraftUpdateRequest,
+    Settings, SettingsUpdateRequest
 )
+from title_generator import generate_title
 from job_queue import JobQueue
 
 
@@ -29,6 +31,9 @@ job_queue = JobQueue(static_dir=STATIC_DIR)
 
 # In-memory draft storage
 drafts: dict[str, Draft] = {}
+
+# In-memory settings storage
+settings = Settings()
 
 
 @asynccontextmanager
@@ -147,9 +152,18 @@ async def create_draft(request: DraftCreateRequest):
     """Create a new draft."""
     draft_id = str(uuid.uuid4())
     now = datetime.now()
+
+    # Auto-generate title if enabled
+    name = request.name
+    if settings.auto_title_enabled and request.prompt:
+        try:
+            name = await generate_title(request.prompt)
+        except Exception:
+            pass  # Fall back to provided name on error
+
     draft = Draft(
         draft_id=draft_id,
-        name=request.name,
+        name=name,
         prompt=request.prompt,
         draft_type=JobType(request.draft_type),
         created_at=now,
@@ -196,6 +210,22 @@ async def delete_draft(draft_id: str):
         raise HTTPException(status_code=404, detail="Draft not found")
     del drafts[draft_id]
     return {"message": "Draft deleted"}
+
+
+# Settings endpoints
+@app.get("/api/settings", response_model=Settings)
+async def get_settings():
+    """Get current settings."""
+    return settings
+
+
+@app.put("/api/settings", response_model=Settings)
+async def update_settings(request: SettingsUpdateRequest):
+    """Update settings."""
+    global settings
+    if request.auto_title_enabled is not None:
+        settings.auto_title_enabled = request.auto_title_enabled
+    return settings
 
 
 if __name__ == "__main__":

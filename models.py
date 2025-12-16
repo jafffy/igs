@@ -67,3 +67,11 @@ class DraftCreateRequest(BaseModel):
 class DraftUpdateRequest(BaseModel):
     name: Optional[str] = None
     prompt: Optional[str] = None
+
+
+class Settings(BaseModel):
+    auto_title_enabled: bool = False
+
+
+class SettingsUpdateRequest(BaseModel):
+    auto_title_enabled: Optional[bool] = None
