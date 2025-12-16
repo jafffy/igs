@@ -148,6 +148,33 @@
         .draft-actions button:hover {
             background: #f0f0f0;
         }
+        .draft-actions button.improve-btn {
+            background: #28a745;
+            color: #fff;
+            border-color: #28a745;
+        }
+        .draft-actions button.improve-btn:hover {
+            background: #218838;
+        }
+        .draft-actions button.improve-btn:disabled {
+            background: #ccc;
+            border-color: #ccc;
+            cursor: not-allowed;
+        }
+        .improve-guide {
+            margin-top: 0.5rem;
+        }
+        .improve-guide input {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 0.875rem;
+        }
+        .improve-guide input:focus {
+            outline: none;
+            border-color: #28a745;
+        }
         .drafts-section {
             margin-top: 2rem;
             padding-top: 1.5rem;
@@ -206,6 +233,61 @@
         .no-drafts {
             color: #888;
             font-style: italic;
+        }
+        .draft-images {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+            padding: 1rem;
+            background: #f9f9f9;
+            border-radius: 8px;
+        }
+        .draft-images img {
+            max-width: 200px;
+            max-height: 200px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .draft-images img:hover {
+            transform: scale(1.05);
+        }
+        .draft-images-label {
+            width: 100%;
+            font-weight: 500;
+            color: #555;
+            margin-bottom: 0.5rem;
+        }
+        .image-lightbox {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+        .image-lightbox.visible {
+            display: flex;
+        }
+        .image-lightbox img {
+            max-width: 90%;
+            max-height: 90%;
+            border-radius: 8px;
+        }
+        .image-lightbox-close {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: none;
+            border: none;
+            color: #fff;
+            font-size: 2rem;
+            cursor: pointer;
         }
         .settings-btn {
             position: fixed;
@@ -327,6 +409,11 @@
 <body>
     <button class="settings-btn" onclick="openSettings()">Settings</button>
 
+    <div id="image-lightbox" class="image-lightbox" onclick="closeLightbox(event)">
+        <button class="image-lightbox-close" onclick="closeLightbox(event)">&times;</button>
+        <img id="lightbox-image" src="" alt="Full size image">
+    </div>
+
     <div id="settings-modal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
@@ -361,11 +448,18 @@
                     <textarea id="t2i-prompt" placeholder="Describe the image you want to generate..." required></textarea>
                     <div class="draft-actions">
                         <button type="button" onclick="saveDraft('text_to_image')">Save as Draft</button>
+                        <button type="button" class="improve-btn" id="t2i-improve" onclick="improvePrompt('t2i-prompt', 't2i-guide', 't2i-improve')">Improve Prompt</button>
+                    </div>
+                    <div class="improve-guide">
+                        <input type="text" id="t2i-guide" placeholder="Guide for improvement (e.g., 'make it more cinematic', 'add fantasy elements')">
                     </div>
                 </div>
                 <button type="submit" id="t2i-submit">Generate Image</button>
             </form>
             <div id="t2i-result" class="result"></div>
+            <div id="t2i-draft-images" class="draft-images" style="display: none;">
+                <span class="draft-images-label">Draft Images:</span>
+            </div>
             <div class="drafts-section">
                 <h3>Saved Drafts</h3>
                 <div id="t2i-drafts" class="draft-list">
@@ -388,11 +482,18 @@
                     <textarea id="i2i-prompt" placeholder="Describe how you want to modify the image..." required></textarea>
                     <div class="draft-actions">
                         <button type="button" onclick="saveDraft('image_to_image')">Save as Draft</button>
+                        <button type="button" class="improve-btn" id="i2i-improve" onclick="improvePrompt('i2i-prompt', 'i2i-guide', 'i2i-improve')">Improve Prompt</button>
+                    </div>
+                    <div class="improve-guide">
+                        <input type="text" id="i2i-guide" placeholder="Guide for improvement (e.g., 'make it more cinematic', 'add fantasy elements')">
                     </div>
                 </div>
                 <button type="submit" id="i2i-submit">Transform Image</button>
             </form>
             <div id="i2i-result" class="result"></div>
+            <div id="i2i-draft-images" class="draft-images" style="display: none;">
+                <span class="draft-images-label">Draft Images:</span>
+            </div>
             <div class="drafts-section">
                 <h3>Saved Drafts</h3>
                 <div id="i2i-drafts" class="draft-list">
@@ -404,6 +505,18 @@
 
 
     <script>
+        // Track the last generated image for each panel
+        let lastGeneratedImages = {
+            't2i': [],
+            'i2i': []
+        };
+
+        // Track the currently loaded draft for each panel
+        let currentDraftId = {
+            't2i': null,
+            'i2i': null
+        };
+
         // Load drafts and settings on page load
         document.addEventListener('DOMContentLoaded', () => {
             loadDrafts();
@@ -460,6 +573,7 @@
         // Draft management functions
         async function saveDraft(draftType) {
             const promptId = draftType === 'text_to_image' ? 't2i-prompt' : 'i2i-prompt';
+            const imageKey = draftType === 'text_to_image' ? 't2i' : 'i2i';
             const prompt = document.getElementById(promptId).value.trim();
 
             if (!prompt) {
@@ -468,6 +582,7 @@
             }
 
             const draftName = new Date().toLocaleString();
+            const images = lastGeneratedImages[imageKey] || [];
 
             try {
                 const response = await fetch('/api/drafts', {
@@ -476,7 +591,8 @@
                     body: JSON.stringify({
                         name: draftName,
                         prompt: prompt,
-                        draft_type: draftType
+                        draft_type: draftType,
+                        images: images
                     })
                 });
 
@@ -530,8 +646,71 @@
                 const response = await fetch(`/api/drafts/${draftId}`);
                 const draft = await response.json();
                 document.getElementById(promptId).value = draft.prompt;
+
+                // Track the currently loaded draft
+                const panelType = promptId === 't2i-prompt' ? 't2i' : 'i2i';
+                currentDraftId[panelType] = draftId;
+
+                // Show draft images if they exist
+                const imagesContainerId = promptId === 't2i-prompt' ? 't2i-draft-images' : 'i2i-draft-images';
+                const imagesContainer = document.getElementById(imagesContainerId);
+
+                if (draft.images && draft.images.length > 0) {
+                    const imagesHtml = draft.images.map(img =>
+                        `<img src="${escapeHtml(img)}" alt="Draft image" onclick="openLightbox('${escapeHtml(img)}')">`
+                    ).join('');
+                    imagesContainer.innerHTML = `<span class="draft-images-label">Draft Images:</span>${imagesHtml}`;
+                    imagesContainer.style.display = 'flex';
+                } else {
+                    imagesContainer.style.display = 'none';
+                }
             } catch (error) {
                 alert('Error loading draft: ' + error.message);
+            }
+        }
+
+        async function updateDraftWithImage(draftId, imageUrl, panelType) {
+            try {
+                // First get the current draft to get existing images
+                const getResponse = await fetch(`/api/drafts/${draftId}`);
+                const draft = await getResponse.json();
+
+                // Add new image to existing images
+                const updatedImages = [...(draft.images || []), imageUrl];
+
+                // Update the draft
+                await fetch(`/api/drafts/${draftId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ images: updatedImages })
+                });
+
+                // Update the draft images display
+                const imagesContainerId = panelType === 't2i' ? 't2i-draft-images' : 'i2i-draft-images';
+                const imagesContainer = document.getElementById(imagesContainerId);
+                const imagesHtml = updatedImages.map(img =>
+                    `<img src="${escapeHtml(img)}" alt="Draft image" onclick="openLightbox('${escapeHtml(img)}')">`
+                ).join('');
+                imagesContainer.innerHTML = `<span class="draft-images-label">Draft Images:</span>${imagesHtml}`;
+                imagesContainer.style.display = 'flex';
+
+                // Refresh the draft list
+                loadDrafts();
+            } catch (error) {
+                console.error('Error updating draft with image:', error);
+            }
+        }
+
+        function openLightbox(imageSrc) {
+            const lightbox = document.getElementById('image-lightbox');
+            const lightboxImage = document.getElementById('lightbox-image');
+            lightboxImage.src = imageSrc;
+            lightbox.classList.add('visible');
+        }
+
+        function closeLightbox(event) {
+            if (event.target.id === 'image-lightbox' || event.target.classList.contains('image-lightbox-close')) {
+                document.getElementById('image-lightbox').classList.remove('visible');
             }
         }
 
@@ -562,6 +741,49 @@
             return div.innerHTML;
         }
 
+        async function improvePrompt(promptId, guideId, buttonId) {
+            const promptTextarea = document.getElementById(promptId);
+            const guideInput = document.getElementById(guideId);
+            const button = document.getElementById(buttonId);
+            const prompt = promptTextarea.value.trim();
+            const guide = guideInput.value.trim();
+
+            if (!prompt) {
+                alert('Please enter a prompt before improving');
+                return;
+            }
+
+            const originalText = button.textContent;
+            button.disabled = true;
+            button.textContent = 'Improving...';
+
+            try {
+                const requestBody = { prompt };
+                if (guide) {
+                    requestBody.guide = guide;
+                }
+
+                const response = await fetch('/api/improve-prompt', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    promptTextarea.value = data.improved_prompt;
+                } else {
+                    const error = await response.json();
+                    alert('Failed to improve prompt: ' + (error.detail || 'Unknown error'));
+                }
+            } catch (error) {
+                alert('Error improving prompt: ' + error.message);
+            } finally {
+                button.disabled = false;
+                button.textContent = originalText;
+            }
+        }
+
         function previewImage(event) {
             const file = event.target.files[0];
             if (file) {
@@ -581,6 +803,9 @@
             const submitBtn = document.getElementById('t2i-submit');
             const resultDiv = document.getElementById('t2i-result');
 
+            // Clear previously tracked images for this panel
+            lastGeneratedImages['t2i'] = [];
+
             submitBtn.disabled = true;
             submitBtn.textContent = 'Submitting...';
 
@@ -591,7 +816,7 @@
                     body: JSON.stringify({ prompt })
                 });
                 const data = await response.json();
-                pollJobStatus(data.job_id, resultDiv);
+                pollJobStatus(data.job_id, resultDiv, 't2i');
             } catch (error) {
                 resultDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
                 resultDiv.classList.add('visible');
@@ -608,6 +833,9 @@
             const submitBtn = document.getElementById('i2i-submit');
             const resultDiv = document.getElementById('i2i-result');
 
+            // Clear previously tracked images for this panel
+            lastGeneratedImages['i2i'] = [];
+
             const formData = new FormData();
             formData.append('image', imageFile);
             formData.append('prompt', prompt);
@@ -621,7 +849,7 @@
                     body: formData
                 });
                 const data = await response.json();
-                pollJobStatus(data.job_id, resultDiv);
+                pollJobStatus(data.job_id, resultDiv, 'i2i');
             } catch (error) {
                 resultDiv.innerHTML = `<div class="error">Error: ${error.message}</div>`;
                 resultDiv.classList.add('visible');
@@ -631,7 +859,7 @@
             }
         }
 
-        async function pollJobStatus(jobId, resultDiv) {
+        async function pollJobStatus(jobId, resultDiv, panelType = 't2i') {
             resultDiv.innerHTML = `<span class="status pending">Pending</span><p>Job ID: ${jobId}</p>`;
             resultDiv.classList.add('visible');
 
@@ -647,8 +875,19 @@
                         if (job.text_response) {
                             html += `<div class="text-response"><strong>Response:</strong> ${job.text_response}</div>`;
                         }
-                        html += `<img src="/api/jobs/${jobId}/result" class="result-image" alt="Generated image">`;
+                        // Use the static image URL from the job response
+                        const imageUrl = job.image_url || `/static/${jobId}.png`;
+                        html += `<img src="${imageUrl}" class="result-image" alt="Generated image">`;
                         resultDiv.innerHTML = html;
+
+                        // Track the generated image using the static URL
+                        lastGeneratedImages[panelType].push(imageUrl);
+
+                        // If a draft is currently loaded, update it with the new image
+                        if (currentDraftId[panelType]) {
+                            updateDraftWithImage(currentDraftId[panelType], imageUrl, panelType);
+                        }
+
                         return;
                     } else if (job.status === 'failed') {
                         html += `<div class="error">Error: ${job.error}</div>`;

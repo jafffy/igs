@@ -33,6 +33,7 @@ class JobResponse(BaseModel):
     completed_at: Optional[datetime] = None
     error: Optional[str] = None
     text_response: Optional[str] = None
+    image_url: Optional[str] = None  # Static URL to the generated image
 
 
 class Job(BaseModel):
@@ -56,17 +57,20 @@ class Draft(BaseModel):
     draft_type: JobType
     created_at: datetime
     updated_at: datetime
+    images: List[str] = []  # List of image paths/URLs
 
 
 class DraftCreateRequest(BaseModel):
     name: str
     prompt: str
     draft_type: str = "text_to_image"
+    images: List[str] = []
 
 
 class DraftUpdateRequest(BaseModel):
     name: Optional[str] = None
     prompt: Optional[str] = None
+    images: Optional[List[str]] = None
 
 
 class Settings(BaseModel):
@@ -75,3 +79,12 @@ class Settings(BaseModel):
 
 class SettingsUpdateRequest(BaseModel):
     auto_title_enabled: Optional[bool] = None
+
+
+class ImprovePromptRequest(BaseModel):
+    prompt: str
+    guide: Optional[str] = None
+
+
+class ImprovePromptResponse(BaseModel):
+    improved_prompt: str

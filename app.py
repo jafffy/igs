@@ -14,9 +14,11 @@ from starlette.requests import Request
 from models import (
     TextToImageRequest, JobResponse, JobStatus, JobType,
     Draft, DraftCreateRequest, DraftUpdateRequest,
-    Settings, SettingsUpdateRequest
+    Settings, SettingsUpdateRequest,
+    ImprovePromptRequest, ImprovePromptResponse
 )
 from title_generator import generate_title
+from prompt_improver import improve_prompt
 from job_queue import JobQueue
 
 
@@ -135,6 +137,11 @@ async def get_job_status(job_id: str):
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
+    # Generate static image URL if job is completed and has an output image
+    image_url = None
+    if job.status == JobStatus.COMPLETED and job.output_image_path:
+        image_url = f"/static/{job.job_id}.png"
+
     return JobResponse(
         job_id=job.job_id,
         status=job.status,
@@ -142,7 +149,8 @@ async def get_job_status(job_id: str):
         created_at=job.created_at,
         completed_at=job.completed_at,
         error=job.error,
-        text_response=job.text_response
+        text_response=job.text_response,
+        image_url=image_url
     )
 
 
@@ -193,7 +201,8 @@ async def create_draft(request: DraftCreateRequest):
         prompt=request.prompt,
         draft_type=JobType(request.draft_type),
         created_at=now,
-        updated_at=now
+        updated_at=now,
+        images=request.images
     )
     drafts[draft_id] = draft
     save_drafts()
@@ -225,6 +234,8 @@ async def update_draft(draft_id: str, request: DraftUpdateRequest):
         draft.name = request.name
     if request.prompt is not None:
         draft.prompt = request.prompt
+    if request.images is not None:
+        draft.images = request.images
     draft.updated_at = datetime.now()
     drafts[draft_id] = draft
     save_drafts()
@@ -255,6 +266,13 @@ async def update_settings(request: SettingsUpdateRequest):
     if request.auto_title_enabled is not None:
         settings.auto_title_enabled = request.auto_title_enabled
     return settings
+
+
+@app.post("/api/improve-prompt", response_model=ImprovePromptResponse)
+async def improve_prompt_endpoint(request: ImprovePromptRequest):
+    """Improve an image generation prompt using Claude AI."""
+    improved = await improve_prompt(request.prompt, request.guide)
+    return ImprovePromptResponse(improved_prompt=improved)
 
 
 if __name__ == "__main__":
