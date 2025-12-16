@@ -88,3 +88,4 @@ class ImprovePromptRequest(BaseModel):
 
 class ImprovePromptResponse(BaseModel):
     improved_prompt: str
+    colors: List[str] = []  # List of 3 hex color codes extracted from the prompt

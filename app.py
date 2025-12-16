@@ -19,6 +19,7 @@ from models import (
 )
 from title_generator import generate_title
 from prompt_improver import improve_prompt
+from color_analyzer import analyze_colors
 from job_queue import JobQueue
 
 
@@ -286,7 +287,11 @@ async def improve_prompt_endpoint(
         pdf_path = str(pdf_path)
 
     improved = await improve_prompt(prompt, guide, pdf_path)
-    return ImprovePromptResponse(improved_prompt=improved)
+
+    # Analyze colors from the improved prompt
+    colors = await analyze_colors(improved)
+
+    return ImprovePromptResponse(improved_prompt=improved, colors=colors)
 
 
 if __name__ == "__main__":

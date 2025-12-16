@@ -205,6 +205,23 @@
             font-size: 0.8rem;
             padding: 0.25rem;
         }
+        .prompt-container {
+            position: relative;
+        }
+        .color-swatches {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            display: flex;
+            gap: 4px;
+        }
+        .color-swatch {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            border: 1px solid rgba(0,0,0,0.2);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
         .drafts-section {
             margin-top: 2rem;
             padding-top: 1.5rem;
@@ -475,7 +492,10 @@
             <form id="t2i-form" onsubmit="submitTextToImage(event)">
                 <div class="form-group">
                     <label for="t2i-prompt">Prompt</label>
-                    <textarea id="t2i-prompt" placeholder="Describe the image you want to generate..." required></textarea>
+                    <div class="prompt-container">
+                        <textarea id="t2i-prompt" placeholder="Describe the image you want to generate..." required></textarea>
+                        <div id="t2i-colors" class="color-swatches" style="display: none;"></div>
+                    </div>
                     <div class="draft-actions">
                         <button type="button" onclick="saveDraft('text_to_image')">Save as Draft</button>
                         <button type="button" class="improve-btn" id="t2i-improve" onclick="improvePrompt('t2i-prompt', 't2i-guide', 't2i-improve', 't2i-pdf')">Improve Prompt</button>
@@ -514,7 +534,10 @@
                 </div>
                 <div class="form-group">
                     <label for="i2i-prompt">Edit Instructions</label>
-                    <textarea id="i2i-prompt" placeholder="Describe how you want to modify the image..." required></textarea>
+                    <div class="prompt-container">
+                        <textarea id="i2i-prompt" placeholder="Describe how you want to modify the image..." required></textarea>
+                        <div id="i2i-colors" class="color-swatches" style="display: none;"></div>
+                    </div>
                     <div class="draft-actions">
                         <button type="button" onclick="saveDraft('image_to_image')">Save as Draft</button>
                         <button type="button" class="improve-btn" id="i2i-improve" onclick="improvePrompt('i2i-prompt', 'i2i-guide', 'i2i-improve', 'i2i-pdf')">Improve Prompt</button>
@@ -801,6 +824,8 @@
             const guideInput = document.getElementById(guideId);
             const button = document.getElementById(buttonId);
             const pdfInput = document.getElementById(pdfId);
+            const colorsId = promptId === 't2i-prompt' ? 't2i-colors' : 'i2i-colors';
+            const colorsContainer = document.getElementById(colorsId);
             const prompt = promptTextarea.value.trim();
             const guide = guideInput.value.trim();
 
@@ -831,6 +856,14 @@
                 if (response.ok) {
                     const data = await response.json();
                     promptTextarea.value = data.improved_prompt;
+
+                    // Display color swatches
+                    if (data.colors && data.colors.length > 0) {
+                        colorsContainer.innerHTML = data.colors.map(color =>
+                            `<div class="color-swatch" style="background-color: ${escapeHtml(color)}" title="${escapeHtml(color)}"></div>`
+                        ).join('');
+                        colorsContainer.style.display = 'flex';
+                    }
                 } else {
                     const error = await response.json();
                     alert('Failed to improve prompt: ' + (error.detail || 'Unknown error'));
